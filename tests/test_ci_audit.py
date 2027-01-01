@@ -67,3 +67,32 @@ def test_header_only_csv_clear_error(tmp_path=None):
         assert ci_audit.main([path]) == 2
     finally:
         os.unlink(path)
+
+
+def test_cost_report():
+    reports = ci_audit.analyse(ROWS, cost_per_hour=60)
+    # yocto total 7300s -> 7300/3600*60 = 121.67
+    assert abs(reports[0].cost - 121.6667) < 0.01
+    assert "cost" in ci_audit.render_text(reports)
+    assert "121.67" in ci_audit.render_markdown(reports)
+    plain = ci_audit.analyse(ROWS)
+    assert plain[0].cost is None
+    assert "cost" not in ci_audit.render_text(plain).splitlines()[0]
+
+
+def test_bad_cost_and_nonfinite_duration_rejected():
+    for bad in (-1, float("nan"), float("inf")):
+        try:
+            ci_audit.analyse(ROWS, cost_per_hour=bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"cost_per_hour={bad} not rejected")
+    for bad in ("nan", "inf", "-inf"):
+        try:
+            ci_audit.analyse(
+                [{"job": "b", "duration_s": bad, "status": "success"}])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"duration {bad} not rejected")

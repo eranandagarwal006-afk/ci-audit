@@ -41,7 +41,13 @@ unit-tests,240,failure
 python3 ci_audit.py timings.csv --format markdown   # paste into a report/PR
 python3 ci_audit.py timings.csv --format json       # feed dashboards
 python3 ci_audit.py timings.csv --slow-seconds 900 --flaky-pct 5
+python3 ci_audit.py timings.csv --cost-per-hour 60   # adds a cost column
 ```
+
+With `--cost-per-hour RATE` (your runner cost per hour, any currency),
+each job also shows `cost = total_s / 3600 × RATE`, in text, Markdown
+and JSON output. Example on the sample at rate 60: yocto-image-build
+121.67, unit-tests 27.25, lint 4.75, total 153.67.
 
 | Flag | Default | Meaning |
 |---|---:|---|

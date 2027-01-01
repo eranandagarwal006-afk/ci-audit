@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import statistics
 import sys
 from collections import defaultdict
@@ -30,6 +31,7 @@ class JobReport:
     fail_pct: float
     total_s: float
     verdicts: list[str]
+    cost: float | None = None  # set when a runner cost rate is supplied
 
 
 def percentile(sorted_values: list[float], pct: float) -> float:
@@ -40,9 +42,13 @@ def percentile(sorted_values: list[float], pct: float) -> float:
     return sorted_values[min(rank, len(sorted_values)) - 1]
 
 
-def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0):
+def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0,
+            cost_per_hour=None):
     """rows: iterable of dicts with job/duration_s/status. Returns JobReports
     sorted by median duration, slowest first."""
+    if cost_per_hour is not None and (
+            not math.isfinite(cost_per_hour) or cost_per_hour < 0):
+        raise ValueError("cost_per_hour must be a finite number >= 0")
     durations: dict[str, list[float]] = defaultdict(list)
     failures: dict[str, int] = defaultdict(int)
     for row in rows:
@@ -50,8 +56,9 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0):
         if not job:
             continue
         duration = float(row["duration_s"])
-        if duration < 0:
-            raise ValueError(f"negative duration_s for job {job!r}: {duration}")
+        if not math.isfinite(duration) or duration < 0:
+            raise ValueError(
+                f"duration_s for job {job!r} must be finite and >= 0: {duration}")
         durations[job].append(duration)
         if str(row["status"]).strip().lower() != "success":
             failures[job] += 1
@@ -73,17 +80,25 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0):
             job=job, runs=len(values), median_s=median, p90_s=p90,
             fail_pct=fail_pct, total_s=sum(values),
             verdicts=verdicts or ["ok"],
+            cost=(sum(values) / 3600 * cost_per_hour
+                  if cost_per_hour is not None else None),
         ))
     return sorted(reports, key=lambda r: -r.median_s)
 
 
 def render_text(reports) -> str:
-    lines = [f"{'job':<28} {'runs':>5} {'median_s':>9} {'p90_s':>8} {'fail%':>6}  verdict"]
+    show_cost = any(r.cost is not None for r in reports)
+    header = (f"{'job':<28} {'runs':>5} {'median_s':>9} {'p90_s':>8} "
+              f"{'fail%':>6}")
+    if show_cost:
+        header += f" {'cost':>9}"
+    lines = [header + "  verdict"]
     for r in reports:
-        lines.append(
-            f"{r.job:<28} {r.runs:>5} {r.median_s:>9.0f} {r.p90_s:>8.0f} "
-            f"{r.fail_pct:>5.0f}%  {'; '.join(r.verdicts)}"
-        )
+        line = (f"{r.job:<28} {r.runs:>5} {r.median_s:>9.0f} "
+                f"{r.p90_s:>8.0f} {r.fail_pct:>5.0f}%")
+        if show_cost:
+            line += f" {r.cost:>9.2f}"
+        lines.append(line + f"  {'; '.join(r.verdicts)}")
     total = sum(r.total_s for r in reports)
     if total:
         top = max(r.total_s for r in reports)
@@ -91,16 +106,27 @@ def render_text(reports) -> str:
             f"\nTotal CI time in sample: {total / 3600:.1f} runner-hours. "
             f"Top job share: {100 * top / total:.0f}%"
         )
+        if show_cost:
+            lines.append(
+                f"Total runner cost in sample: "
+                f"{sum(r.cost for r in reports):.2f} "
+                f"(currency units of your --cost-per-hour rate)")
     return "\n".join(lines)
 
 
 def render_markdown(reports) -> str:
-    lines = ["| Job | Runs | Median (s) | p90 (s) | Fail % | Verdict |",
-             "|---|---:|---:|---:|---:|---|"]
+    show_cost = any(r.cost is not None for r in reports)
+    if show_cost:
+        lines = ["| Job | Runs | Median (s) | p90 (s) | Fail % | Cost | Verdict |",
+                 "|---|---:|---:|---:|---:|---:|---|"]
+    else:
+        lines = ["| Job | Runs | Median (s) | p90 (s) | Fail % | Verdict |",
+                 "|---|---:|---:|---:|---:|---|"]
     for r in reports:
+        cost = f" {r.cost:.2f} |" if show_cost else ""
         lines.append(
             f"| {r.job} | {r.runs} | {r.median_s:.0f} | {r.p90_s:.0f} | "
-            f"{r.fail_pct:.0f}% | {'; '.join(r.verdicts)} |"
+            f"{r.fail_pct:.0f}% |{cost} {'; '.join(r.verdicts)} |"
         )
     return "\n".join(lines)
 
@@ -117,6 +143,9 @@ def main(argv=None) -> int:
                         help="p90/median above this is VARIABLE (default 1.8)")
     parser.add_argument("--flaky-pct", type=float, default=10.0,
                         help="failure %% above this is FLAKY (default 10)")
+    parser.add_argument("--cost-per-hour", type=float, default=None,
+                        help="runner cost per hour in your currency; "
+                             "adds a cost column (total_s/3600 x rate)")
     args = parser.parse_args(argv)
 
     try:
@@ -137,7 +166,7 @@ def main(argv=None) -> int:
         return 2
     try:
         reports = analyse(rows, args.slow_seconds, args.variable_ratio,
-                          args.flaky_pct)
+                          args.flaky_pct, cost_per_hour=args.cost_per_hour)
     except (TypeError, ValueError) as exc:
         print(f"error: bad row data: {exc}", file=sys.stderr)
         return 2
