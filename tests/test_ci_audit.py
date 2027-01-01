@@ -48,3 +48,22 @@ def test_cli_on_sample(tmp_path=None):
     assert ci_audit.main([str(sample)]) == 0
     assert ci_audit.main([str(sample), "--format", "json"]) == 0
     assert ci_audit.main(["/nonexistent.csv"]) == 2
+
+
+def test_negative_duration_rejected():
+    try:
+        ci_audit.analyse([{"job": "b", "duration_s": "-5", "status": "success"}])
+    except ValueError:
+        return
+    raise AssertionError("negative duration not rejected")
+
+
+def test_header_only_csv_clear_error(tmp_path=None):
+    import tempfile, os
+    with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
+        f.write("job,duration_s,status\n")
+        path = f.name
+    try:
+        assert ci_audit.main([path]) == 2
+    finally:
+        os.unlink(path)

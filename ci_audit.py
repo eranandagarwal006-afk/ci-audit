@@ -49,7 +49,10 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0):
         job = str(row["job"]).strip()
         if not job:
             continue
-        durations[job].append(float(row["duration_s"]))
+        duration = float(row["duration_s"])
+        if duration < 0:
+            raise ValueError(f"negative duration_s for job {job!r}: {duration}")
+        durations[job].append(duration)
         if str(row["status"]).strip().lower() != "success":
             failures[job] += 1
 
@@ -118,12 +121,18 @@ def main(argv=None) -> int:
 
     try:
         with open(args.csv_file, newline="", encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
+            reader = csv.DictReader(f)
+            fieldnames = reader.fieldnames or []
+            rows = list(reader)
     except OSError as exc:
         print(f"error: cannot read {args.csv_file}: {exc}", file=sys.stderr)
         return 2
-    if not rows or not {"job", "duration_s", "status"} <= set(rows[0]):
+    if not {"job", "duration_s", "status"} <= set(fieldnames):
         print("error: CSV must have job,duration_s,status columns",
+              file=sys.stderr)
+        return 2
+    if not rows:
+        print("error: CSV has the right columns but no data rows",
               file=sys.stderr)
         return 2
     try:
