@@ -1,0 +1,50 @@
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import ci_audit  # noqa: E402
+
+ROWS = [
+    {"job": "yocto-image-build", "duration_s": "1420", "status": "success"},
+    {"job": "yocto-image-build", "duration_s": "1510", "status": "success"},
+    {"job": "yocto-image-build", "duration_s": "2980", "status": "failure"},
+    {"job": "yocto-image-build", "duration_s": "1390", "status": "success"},
+    {"job": "lint", "duration_s": "95", "status": "success"},
+    {"job": "lint", "duration_s": "88", "status": "success"},
+    {"job": "lint", "duration_s": "102", "status": "success"},
+]
+
+
+def test_slowest_first_and_flags():
+    reports = ci_audit.analyse(ROWS)
+    assert reports[0].job == "yocto-image-build"
+    assert any(v.startswith("SLOW") for v in reports[0].verdicts)
+    assert any(v.startswith("FLAKY") for v in reports[0].verdicts)  # 25% fail
+    assert reports[-1].verdicts == ["ok"]
+
+
+def test_thresholds_configurable():
+    reports = ci_audit.analyse(ROWS, slow_seconds=5000, flaky_pct=50)
+    assert reports[0].verdicts == ["ok"] or all(
+        not v.startswith(("SLOW", "FLAKY")) for v in reports[0].verdicts)
+
+
+def test_percentile_nearest_rank():
+    assert ci_audit.percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90) == 9
+    assert ci_audit.percentile([], 90) == 0.0
+
+
+def test_renderers():
+    reports = ci_audit.analyse(ROWS)
+    assert "yocto-image-build" in ci_audit.render_text(reports)
+    assert ci_audit.render_markdown(reports).startswith("| Job |")
+    data = json.loads(json.dumps([r.__dict__ for r in reports]))
+    assert data[0]["runs"] == 4
+
+
+def test_cli_on_sample(tmp_path=None):
+    sample = Path(__file__).resolve().parent.parent / "examples" / "sample-timings.csv"
+    assert ci_audit.main([str(sample)]) == 0
+    assert ci_audit.main([str(sample), "--format", "json"]) == 0
+    assert ci_audit.main(["/nonexistent.csv"]) == 2

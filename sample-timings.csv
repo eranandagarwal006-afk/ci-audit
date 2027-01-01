@@ -1,0 +1,12 @@
+job,duration_s,status
+yocto-image-build,1420,success
+yocto-image-build,1510,success
+yocto-image-build,2980,failure
+yocto-image-build,1390,success
+unit-tests,240,success
+unit-tests,260,failure
+unit-tests,235,success
+unit-tests,900,success
+lint,95,success
+lint,88,success
+lint,102,success
