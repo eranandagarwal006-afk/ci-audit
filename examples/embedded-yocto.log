@@ -1,0 +1,9 @@
+# Synthetic example log (not a real build) for embedded_audit.py
+Sstate summary: Wanted 2113 Local 75 Mirrors 0 Missed 2038 Current 0 (3% match, 0% complete)
+BB_NUMBER_THREADS = "2"
+cache hit (direct) 120
+cache hit (preprocessed) 30
+cache miss 850
++ apt-get install -y build-essential chrpath diffstat
+Cache not found for input keys: yocto-sstate-abc123
+NOTE: recipe linux-yocto-6.6-r0: task do_compile: Started

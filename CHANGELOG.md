@@ -1,5 +1,15 @@
 # Changelog
 ## 0.1.0 — unreleased
+- `verify` subcommand (`ci_verify.py`): before/after timings from any
+  CI, PROVEN/LIKELY/NO_SAVING/REGRESSION/INCONCLUSIVE verdicts with
+  bootstrap noise estimate, failure + cancellation guards, unmatched
+  jobs excluded, `--fail-if-not-proven` CI gate.
+- `embedded` subcommand (`embedded_audit.py`): Yocto/embedded waste
+  patterns from any CI log (sstate, ccache, parallelism, apt/fetch,
+  HIL waits), buildstats and task-depends.dot analysis, secret
+  redaction in evidence lines.
+- parallel-plan: fast-fail predecessors (lint/quick/smoke) are LIKELY
+  intentional gates, never PROVEN false dependencies.
 - Edge cases: Excel BOM / spaced CSV headers accepted; job names with
   `|` or newlines no longer corrupt Markdown output. (26 tests)
 - Median/p90 now use successful runs only, so early failures cannot

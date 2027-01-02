@@ -1,0 +1,17 @@
+job,duration_s,status,commit_sha
+yocto-image-build,1055,success,b0
+yocto-image-build,1053,success,b1
+yocto-image-build,1008,success,b2
+yocto-image-build,1030,success,b3
+yocto-image-build,1011,success,b4
+yocto-image-build,1070,success,b5
+yocto-image-build,1054,success,b6
+yocto-image-build,1007,success,b7
+lint,98,success,b0
+lint,90,success,b1
+lint,92,success,b2
+lint,99,success,b3
+lint,99,success,b4
+lint,98,success,b5
+lint,89,success,b6
+lint,98,success,b7

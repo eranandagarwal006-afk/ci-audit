@@ -129,10 +129,67 @@ and JSON output. Example on the sample at rate 60: yocto-image-build
 - **FLAKY** — quarantine the job so it stops blocking merges, then
   root-cause with a fixed seed / isolated rerun.
 
+## Verify a saving: `verify` (any CI)
+
+Did that cache/parallelism change actually help, or was it one fast
+run? Compare before/after timings CSVs (same format as above, from
+any CI system):
+
+```bash
+python3 ci_audit.py verify examples/before.csv examples/after.csv
+python3 ci_audit.py verify before.csv after.csv --fail-if-not-proven
+```
+
+The example CSVs are **synthetic** (labelled, not a real build):
+
+```
+Overall: PROVEN_SAVING  (sum of job medians 1578s -> 1140s, +27.8%; not wall-clock if jobs run in parallel)
+
+yocto-image-build: PROVEN_SAVING  median 1486s -> 1042s (saving +29.9%), p90 1545s -> 1070s, fail 0% (0/8) -> 0% (0/8), excluded 0 -> 0, successful runs 8/8
+lint: INCONCLUSIVE  median 92s -> 98s (saving -6.5%), ...
+```
+
+Verdicts: `PROVEN_SAVING` / `LIKELY_SAVING` / `NO_SAVING` /
+`REGRESSION` / `INCONCLUSIVE`. PROVEN requires at least 5 successful
+runs each side (hard floor 3 whatever `--min-runs` says), a median
+saving of at least 10%, an effect beyond run-to-run noise
+(deterministic bootstrap of the median difference), and no material
+rise in failure rate or cancelled/skipped share -- cancelling slow
+runs must not manufacture a saving. Faster-but-failing-more is never
+PROVEN. Sum of job medians is **not** pipeline wall-clock when jobs
+run in parallel, and cache warm/cold state is yours to keep matched;
+the report prints these caveats every time. `--cost-per-hour RATE`
+adds an estimated saving per run. Exit 1 with `--fail-if-not-proven`
+unless the overall verdict is PROVEN, for CI gates.
+
+## Embedded / Yocto log audit: `embedded` (any CI)
+
+```bash
+python3 ci_audit.py embedded ci.log
+python3 ci_audit.py embedded ci.log --buildstats tmp/buildstats/<timestamp>
+python3 ci_audit.py embedded ci.log --task-depends task-depends.dot
+```
+
+Reads plain log text from any CI (GitHub Actions, GitLab, Jenkins,
+Buildkite, serial capture) and flags embedded build waste with the
+evidence line attached: sstate miss rate from the `Sstate summary`
+line, compiler-cache hit rate (old and new ccache formats),
+`BB_NUMBER_THREADS`/`PARALLEL_MAKE` capped at 1-2, apt installs and
+toolchain downloads in CI, fetch failures, full-history checkout,
+disk-full, hardware-in-the-loop waits, and many-recipes-recompiled
+cascades (sstate `_setscene` restores are not counted as compiles).
+Optional Yocto artefacts: a buildstats directory (longest tasks,
+summed task time labelled as not wall-clock) and `bitbake -g`
+task-depends.dot (graph size, longest chain in tasks, cycles).
+Findings are leads, not measurements -- prove the saving with
+`verify` above. Evidence lines are secret-redacted for common
+credential shapes, but still scrub logs before sharing them.
+`examples/embedded-yocto.log` is a synthetic example log.
+
 ## Tests
 
 ```bash
-python3 -m pytest tests/ -q     # or run the test functions directly
+python3 -m unittest discover -s tests -v   # 78 tests, no pytest needed
 ```
 
 ## Licence

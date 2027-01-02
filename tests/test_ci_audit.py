@@ -325,3 +325,14 @@ def test_bom_and_spaced_headers_csv_accepted():
         assert ci_audit.main([path]) == 0
     finally:
         os.unlink(path)
+
+
+def load_tests(loader, tests, pattern):
+    """Expose the pytest-style functions above to unittest discovery,
+    so `python3 -m unittest discover -s tests` runs everything."""
+    import unittest
+    suite = unittest.TestSuite()
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            suite.addTest(unittest.FunctionTestCase(fn, description=name))
+    return suite

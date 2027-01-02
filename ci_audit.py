@@ -235,6 +235,15 @@ def render_markdown(reports) -> str:
 
 
 def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # Subcommands keep one entry point for the whole toolkit while the
+    # original `ci_audit.py timings.csv` form stays untouched.
+    if argv and argv[0] == "verify":
+        import ci_verify
+        return ci_verify.main(argv[1:])
+    if argv and argv[0] == "embedded":
+        import embedded_audit
+        return embedded_audit.main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("csv_file", nargs="?", default="sample-timings.csv",
                         help="CSV with job,duration_s,status columns "

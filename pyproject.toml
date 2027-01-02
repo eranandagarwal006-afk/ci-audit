@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ci-audit"
 version = "0.1.0"
-description = "Find slow, variable and flaky CI jobs from a timings CSV"
+description = "Any-CI auditor: slow/flaky jobs, embedded/Yocto log patterns, and before/after saving verification"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
@@ -13,6 +13,8 @@ keywords = ["ci", "build", "embedded", "yocto", "flaky-tests"]
 
 [project.scripts]
 ci-audit = "ci_audit:main"
+ci-audit-verify = "ci_verify:main"
+ci-audit-embedded = "embedded_audit:main"
 
 [tool.setuptools]
-py-modules = ["ci_audit"]
+py-modules = ["ci_audit", "ci_verify", "embedded_audit", "github_actions_export"]
