@@ -215,7 +215,10 @@ def render_markdown(reports) -> str:
     lines = ["| " + " | ".join(cols) + " |",
              "|" + "---|" * len(cols)]
     for r in reports:
-        cells = [r.job, str(r.runs), f"{r.median_s:.0f}", f"{r.p90_s:.0f}",
+        # Job names come from CI systems and may contain | or newlines;
+        # either would silently corrupt the Markdown table structure.
+        safe_job = r.job.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+        cells = [safe_job, str(r.runs), f"{r.median_s:.0f}", f"{r.p90_s:.0f}",
                  f"{r.fail_pct:.0f}%"]
         if show_commits:
             cells.append(str(r.commits) if r.commits is not None else "-")
@@ -250,10 +253,13 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        with open(args.csv_file, newline="", encoding="utf-8") as f:
+        # utf-8-sig: Excel/Windows exports often carry a BOM, which would
+        # otherwise rename the first column to "\ufeffjob" and fail.
+        with open(args.csv_file, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
-            fieldnames = reader.fieldnames or []
-            rows = list(reader)
+            fieldnames = [name.strip() for name in (reader.fieldnames or [])]
+            rows = [{key.strip(): value for key, value in row.items()
+                     if key is not None} for row in reader]
     except OSError as exc:
         print(f"error: cannot read {args.csv_file}: {exc}", file=sys.stderr)
         return 2

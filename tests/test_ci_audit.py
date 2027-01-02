@@ -303,3 +303,25 @@ def test_all_failed_job_has_no_invented_median():
     assert r.runs == 3 and r.successful_runs == 0
     assert r.median_s == 0.0 and r.p90_s == 0.0 and r.fail_pct == 100.0
     assert not any(v.startswith(("SLOW", "VARIABLE")) for v in r.verdicts)
+
+
+def test_markdown_escapes_pipe_and_newline_in_job_name():
+    rows = [{"job": "build|test\nlinux", "duration_s": "10",
+             "status": "success"}]
+    md = ci_audit.render_markdown(ci_audit.analyse(rows))
+    lines = md.splitlines()
+    assert len(lines) == 3  # header, separator, one data row
+    assert "build\\|test linux" in lines[2]
+
+
+def test_bom_and_spaced_headers_csv_accepted():
+    import os, tempfile
+    with tempfile.NamedTemporaryFile(
+            "wb", suffix=".csv", delete=False) as f:
+        f.write(b"\xef\xbb\xbfjob, duration_s, status\n"
+                b"build,100,success\nbuild,120,success\n")
+        path = f.name
+    try:
+        assert ci_audit.main([path]) == 0
+    finally:
+        os.unlink(path)

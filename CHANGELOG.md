@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0 — unreleased
+- Edge cases: Excel BOM / spaced CSV headers accepted; job names with
+  `|` or newlines no longer corrupt Markdown output. (26 tests)
 - Median/p90 now use successful runs only, so early failures cannot
   hide a slow job; failures still count in runs, fail %, totals and
   cost, and JSON reports `successful_runs`.
