@@ -35,6 +35,67 @@ yocto-image-build,1420,success
 unit-tests,240,failure
 ```
 
+`status` is one of `success`, `failure`, `cancelled`, `canceled`,
+`skipped`. Cancelled/skipped runs gave no verdict on the code, so they
+are **not** counted as failures and their partial durations are left
+out of median/p90 — otherwise `cancel-in-progress` alone can make a
+healthy job look FLAKY. They are reported as `excluded_runs` (an
+`excl`/`Excluded` column appears when any exist) and their runner time
+still counts toward totals and `--cost-per-hour` cost. Any other
+status is rejected with a clear error rather than silently miscounted;
+map e.g. `timed_out` to `failure` in your export.
+
+### Optional `commit_sha` column: flakes vs real regressions
+
+Add a fourth column, `commit_sha` (aliases `commit`, `sha`), and
+ci-audit separates true flakes from real breakage:
+
+```csv
+job,duration_s,status,commit_sha
+unit-tests,240,success,aaa111
+unit-tests,260,failure,aaa111
+unit-tests,235,success,bbb222
+```
+
+- A commit that **both passed and failed** is proof of
+  nondeterminism → `FLAKY: same commit passed and failed (1 of 2
+  commits)`, with `commits`/`flaky_c` columns in text output
+  (`Commits`/`Flaky commits` in Markdown, `commits`/`flaky_commits`
+  in JSON).
+- Failures spread over **distinct commits** with no same-commit
+  pass/fail → `FAILING: ... likely real regressions, not flakes` —
+  quarantining that job would silence a working alarm.
+- Cancelled/skipped rows never count as flake evidence. Without the
+  column, the old rule applies unchanged (failure % above
+  `--flaky-pct` → `FLAKY`). Partial commit coverage is reported as
+  such instead of claiming "distinct commits".
+
+### GitHub Actions export
+
+`github_actions_export.py` (standard library only) writes the CSV
+above, `commit_sha` included, from the GitHub API — every attempt of
+each run, so a fail-then-pass rerun shows up as flake evidence:
+
+```bash
+python3 github_actions_export.py --repo owner/repo --limit 50 > timings.csv
+python3 ci_audit.py timings.csv
+```
+
+Public repos need no token; for private repos set `GITHUB_TOKEN`
+(or `GH_TOKEN`) to a fine-grained token with read-only Actions
+access — it is read from the environment, never an argument, and
+never printed. Job duration is `completed_at - started_at`;
+`timed_out`/`startup_failure` count as failure, `neutral`/`stale`/
+`action_required` and unfinished jobs are omitted.
+
+Offline alternative, no network or token — convert JSON you saved
+yourself (`{"jobs": [...]}` or a list of such payloads):
+
+```bash
+gh api repos/owner/repo/actions/runs/123/jobs > jobs.json
+python3 github_actions_export.py --from-json jobs.json > timings.csv
+```
+
 ## Options
 
 ```bash
