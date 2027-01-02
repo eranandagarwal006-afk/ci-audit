@@ -3,7 +3,8 @@
 
 Input CSV columns: job,duration_s,status[,commit_sha]
 (status: success|failure|cancelled|canceled|skipped; cancelled/skipped
-are excluded from duration and failure stats, see README.
+are excluded from duration and failure stats; median/p90 use successful
+runs only, so an early failure cannot hide a slow job. See README.
 Optional commit_sha -- aliases commit, sha -- separates true flakes,
 same commit both passing and failing, from failures on distinct
 commits, which are usually real regressions. See README.)
@@ -37,6 +38,7 @@ class JobReport:
     total_s: float
     verdicts: list[str]
     excluded_runs: int = 0  # cancelled/skipped: no verdict, not a failure
+    successful_runs: int = 0  # runs behind median_s/p90_s
     cost: float | None = None  # set when a runner cost rate is supplied
     # Set only when completed rows carry a commit_sha (else None, so
     # old CSVs/JSON consumers see no invented commit data):
@@ -59,7 +61,8 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0,
     if cost_per_hour is not None and (
             not math.isfinite(cost_per_hour) or cost_per_hour < 0):
         raise ValueError("cost_per_hour must be a finite number >= 0")
-    durations: dict[str, list[float]] = defaultdict(list)
+    durations: dict[str, list[float]] = defaultdict(list)  # completed
+    success_durations: dict[str, list[float]] = defaultdict(list)
     failures: dict[str, int] = defaultdict(int)
     excluded: dict[str, int] = defaultdict(int)
     excluded_s: dict[str, float] = defaultdict(float)
@@ -91,6 +94,10 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0,
         durations[job].append(duration)
         if status == "failure":
             failures[job] += 1
+        else:
+            # A job that dies in 20s has not shown its normal duration;
+            # letting failures into median/p90 can hide a 15-minute job.
+            success_durations[job].append(duration)
         commit = ""
         for key in ("commit_sha", "commit", "sha"):
             if row.get(key):
@@ -102,8 +109,10 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0,
 
     reports = []
     for job, values in durations.items():
-        ordered = sorted(values)
-        median = statistics.median(ordered)
+        ordered = sorted(success_durations[job])
+        # No successful run yet: 0 means "no normal duration observed",
+        # not a fast job; fail_pct/verdicts carry the real signal.
+        median = statistics.median(ordered) if ordered else 0.0
         p90 = percentile(ordered, 90)
         fail_pct = 100.0 * failures[job] / len(values)
         verdicts = []
@@ -143,6 +152,7 @@ def analyse(rows, slow_seconds=600, variable_ratio=1.8, flaky_pct=10.0,
             job=job, runs=len(values), median_s=median, p90_s=p90,
             fail_pct=fail_pct, total_s=sum(values) + excluded_s[job],
             verdicts=verdicts or ["ok"], excluded_runs=excluded[job],
+            successful_runs=len(ordered),
             cost=((sum(values) + excluded_s[job]) / 3600 * cost_per_hour
                   if cost_per_hour is not None else None),
             commits=len(commits) if commits else None,

@@ -17,8 +17,8 @@ python3 ci_audit.py examples/sample-timings.csv
 
 ```
 job                           runs  median_s    p90_s  fail%  verdict
-yocto-image-build                4      1465     2980    25%  SLOW: cache / parallelise / split; VARIABLE: ...; FLAKY: ...
-unit-tests                       4       250      900    25%  VARIABLE: ...; FLAKY: ...
+yocto-image-build                4      1420     1510    25%  SLOW: cache / parallelise / split; FLAKY: ...
+unit-tests                       4       240      900    25%  VARIABLE: ...; FLAKY: ...
 lint                             3        95      102     0%  ok
 
 Total CI time in sample: 2.6 runner-hours. Top job share: 79%
@@ -43,7 +43,11 @@ healthy job look FLAKY. They are reported as `excluded_runs` (an
 `excl`/`Excluded` column appears when any exist) and their runner time
 still counts toward totals and `--cost-per-hour` cost. Any other
 status is rejected with a clear error rather than silently miscounted;
-map e.g. `timed_out` to `failure` in your export.
+map e.g. `timed_out` to `failure` in your export. Median/p90 use
+**successful runs only** (`successful_runs` in JSON): a job that
+normally takes 15 minutes but dies after 20 seconds has not shown its
+normal duration, and counting those early failures would hide a slow
+job. Failed runs still count in `runs`, failure %, totals and cost.
 
 ### Optional `commit_sha` column: flakes vs real regressions
 

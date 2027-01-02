@@ -1,5 +1,8 @@
 # Changelog
 ## 0.1.0 — unreleased
+- Median/p90 now use successful runs only, so early failures cannot
+  hide a slow job; failures still count in runs, fail %, totals and
+  cost, and JSON reports `successful_runs`.
 - Optional `commit_sha` column (aliases `commit`, `sha`): a commit
   that both passed and failed is FLAKY; failures on distinct commits
   are FAILING (likely real regressions). `commits`/`flaky_commits`

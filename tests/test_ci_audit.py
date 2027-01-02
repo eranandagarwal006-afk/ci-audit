@@ -278,3 +278,28 @@ def test_gha_fetch_includes_every_attempt(monkeypatch=None):
     (r,) = ci_audit.analyse(rows)
     assert r.flaky_commits == 1
     assert any("/attempts/1/jobs" in c for c in calls)
+
+
+def test_failed_runs_do_not_skew_median_or_p90():
+    # r/cicd feedback: a 15-minute job dying after 20s must not look fast.
+    rows = [
+        {"job": "build", "duration_s": "900", "status": "success"},
+        {"job": "build", "duration_s": "920", "status": "success"},
+        {"job": "build", "duration_s": "20", "status": "failure"},
+        {"job": "build", "duration_s": "20", "status": "failure"},
+        {"job": "build", "duration_s": "20", "status": "failure"},
+    ]
+    (r,) = ci_audit.analyse(rows, cost_per_hour=3600)
+    assert r.runs == 5 and r.successful_runs == 2
+    assert r.median_s == 910 and r.p90_s == 920
+    assert r.fail_pct == 60.0
+    assert r.total_s == 1880 and abs(r.cost - 1880) < 0.01  # failure time still costs
+    assert any(v.startswith("SLOW") for v in r.verdicts)
+
+
+def test_all_failed_job_has_no_invented_median():
+    rows = [{"job": "build", "duration_s": "20", "status": "failure"}] * 3
+    (r,) = ci_audit.analyse(rows)
+    assert r.runs == 3 and r.successful_runs == 0
+    assert r.median_s == 0.0 and r.p90_s == 0.0 and r.fail_pct == 100.0
+    assert not any(v.startswith(("SLOW", "VARIABLE")) for v in r.verdicts)
